@@ -1,14 +1,14 @@
-# Jovay RPC Node 0.14.0 Upgrade Manual
+# Jovay RPC Node v0.14.0 Upgrade Manual
 
-本文档用于指导 Jovay RPC 节点从 0.13.x 升级到 0.14.0。
+本文档用于指导 Jovay RPC 节点从 v0.13.x 升级到 v0.14.0。
 
-本次 RPC 节点升级主要是替换 `l2-rpc` 容器镜像并重建容器。0.14.0 中与 RPC 节点相关的版本变化是 Sequencer 支持 State Derivation：该能力用于基于 L1 公开数据恢复 Jovay 账本。普通 RPC 节点升级时不需要启用 `state_derivation_mode`，也不需要新增 State Derivation 相关配置。
+本次 RPC 节点升级主要是替换 `l2-rpc` 容器镜像并重建容器。v0.14.0 中与 RPC 节点相关的版本变化是 Sequencer 支持 State Derivation：该能力用于基于 L1 公开数据恢复 Jovay 账本。普通 RPC 节点升级时不需要启用 `state_derivation_mode`，也不需要新增 State Derivation 相关配置。
 
 ## Release Information
 
-| Product Version | Build Version | Docker Image |
-| --- | --- | --- |
-| 0.14.0 | 0.14.0-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1` |
+| Product Version | Build Version | Docker Image | Description |
+| --- | --- | --- | --- |
+| v0.14.0 | 0.14.0-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1` | Support Sequencer State Derivation, enabling ledger recovery from L1 public data. Standard RPC nodes only need an image upgrade and do not need to enable `state_derivation_mode`. |
 
 > 如果正式 release 公告中指定了不同的 `Build Version`，请以 release 公告为准，并同步替换下文中的 `${Build_Version}`。
 
@@ -66,7 +66,7 @@ docker pull ${Docker_Image}
 
 ### 3. Update docker-compose.yml
 
-将 `docker-compose.yml` 中 `rpc-node` 服务的 `image` 修改为 0.14.0 镜像：
+将 `docker-compose.yml` 中 `rpc-node` 服务的 `image` 修改为 v0.14.0 镜像：
 
 ```yaml
 services:
@@ -149,7 +149,7 @@ grep -iE "error|fail|fatal" $DEPLOY_DIR/log/aldaba.log | tail -50
 
 ## Rollback
 
-如果升级后节点无法正常启动或无法追块，可先回退到升级前记录的镜像版本。以下示例回退到 0.13.0：
+如果升级后节点无法正常启动或无法追块，可先回退到升级前记录的镜像版本。以下示例回退到 v0.13.0：
 
 ```bash
 export Build_Version=0.13.0-rc1
