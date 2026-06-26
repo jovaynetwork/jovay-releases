@@ -1,46 +1,48 @@
 # Jovay Releases
 
-本仓库用于发布 Jovay 链相关的正式版本说明、升级手册和运维指引。随着 Jovay 链各模块逐步开源，本仓库也会作为版本发布入口，集中索引 release note、镜像版本、兼容性说明和升级步骤。
+English | [Chinese](./README-CN.md)
+
+This repository is the official release entry point for Jovay chain release notes, upgrade manuals, and operations guides. As more Jovay modules are open sourced, this repository will centralize release notes, image versions, compatibility notes, and upgrade procedures.
 
 ## About Jovay
 
-[Jovay](https://jovay.io/) 是面向真实世界资产、应用和用户的 Ethereum Layer 2 网络，目标是在保持 Ethereum 生态兼容性的同时，提供高性能、低成本且对开发者友好的链上基础设施。更多介绍可参考 [Jovay 官方文档](https://docs.jovay.io/guide/about-jovay) 和 [Jovay Technical Whitepaper](https://docs.jovay.io/guide/whitepaper)。
+[Jovay](https://jovay.io/) is an Ethereum Layer 2 network built for real-world assets, applications, and users. It aims to provide high-performance, low-cost, developer-friendly blockchain infrastructure while remaining compatible with the Ethereum ecosystem. For more information, see the [Jovay official documentation](https://docs.jovay.io/guide/about-jovay) and the [Jovay Technical Whitepaper](https://docs.jovay.io/guide/whitepaper).
 
 ## Repository Map
 
-以下是 [jovaynetwork](https://github.com/jovaynetwork) organization 下与 Jovay 链相关的主要公开仓库：
+The following repositories under the [jovaynetwork](https://github.com/jovaynetwork) organization are key public repositories related to the Jovay chain:
 
 | Repository | Status | Description |
 | --- | --- | --- |
-| [jovay-releases](https://github.com/jovaynetwork/jovay-releases) | Public | Jovay 链正式版本发布、升级手册和 release 文档入口。 |
-| [jovay-docs](https://github.com/jovaynetwork/jovay-docs) | Public | Jovay 官方文档源码，包含用户指南、开发者指南、RPC 节点文档、JSON-RPC API、合约说明、审计报告等内容。 |
-| [whitepaper](https://github.com/jovaynetwork/whitepaper) | Public | Jovay 链白皮书仓库，用于介绍 Jovay 的技术架构、设计目标和核心机制。 |
-| [jovay-contracts](https://github.com/jovaynetwork/jovay-contracts) | Public | Jovay 链系统合约仓库，包含 L1/L2 通信、Rollup、跨链桥、Mailbox、Gas Oracle、链配置、TEE/ZK 证明验证等核心合约。 |
-| [jovay-cli](https://github.com/jovaynetwork/jovay-cli) | Public | Jovay 开发者命令行工具，用于网络配置、钱包管理、交易发送、合约部署和 DApp 开发辅助。 |
-| [jovay-relayer](https://github.com/jovaynetwork/jovay-relayer) | Public | Jovay L2 Rollup 的核心中间件，负责 L1/L2 之间的数据聚合、提交和证明管理等流程。 |
-| [jovay-examples](https://github.com/jovaynetwork/jovay-examples) | Public | Jovay 示例工程、智能合约模板和教程集合，帮助开发者快速在 Jovay 上构建应用。 |
-| [jovay-dapp](https://github.com/jovaynetwork/jovay-dapp) | Public | Jovay DApp 生态提交、审核和展示入口。 |
-| [brand-kit](https://github.com/jovaynetwork/brand-kit) | Public | Jovay 官方品牌资产和品牌使用指南，包括 logo、色彩、字体和视觉规范。 |
+| [jovay-releases](https://github.com/jovaynetwork/jovay-releases) | Public | Official Jovay chain release notes, upgrade manuals, and release documentation. |
+| [jovay-docs](https://github.com/jovaynetwork/jovay-docs) | Public | Source repository for the official Jovay documentation, including user guides, developer guides, RPC node documentation, JSON-RPC APIs, contract documentation, and audit reports. |
+| [whitepaper](https://github.com/jovaynetwork/whitepaper) | Public | Jovay whitepaper repository, covering Jovay's technical architecture, design goals, and core mechanisms. |
+| [jovay-contracts](https://github.com/jovaynetwork/jovay-contracts) | Public | Jovay system contracts, including L1/L2 communication, Rollup, bridges, Mailbox, Gas Oracle, chain configuration, and TEE/ZK proof verification contracts. |
+| [jovay-cli](https://github.com/jovaynetwork/jovay-cli) | Public | Jovay developer CLI for network configuration, wallet management, transaction submission, contract deployment, and DApp development workflows. |
+| [jovay-relayer](https://github.com/jovaynetwork/jovay-relayer) | Public | Core middleware for the Jovay L2 Rollup, responsible for data aggregation, submission, and proof management between L1 and L2. |
+| [jovay-examples](https://github.com/jovaynetwork/jovay-examples) | Public | Example projects, smart contract templates, and tutorials for building on Jovay. |
+| [jovay-dapp](https://github.com/jovaynetwork/jovay-dapp) | Public | Entry point for Jovay DApp ecosystem submission, review, and showcase workflows. |
+| [brand-kit](https://github.com/jovaynetwork/brand-kit) | Public | Official Jovay brand assets and brand guidelines, including logos, colors, typography, and visual usage guidance. |
 
 ## Coming Soon
 
-以下模块是 Jovay 链的关键基础设施，当前尚未在 `jovaynetwork` organization 下开源。相关代码、文档或发布说明将在后续版本中逐步披露，敬请期待。
+The following modules are key Jovay chain infrastructure components that have not yet been open sourced under the `jovaynetwork` organization. Code, documentation, or release information for these modules will be disclosed progressively in future releases.
 
 | Module | Description |
 | --- | --- |
-| `jovay-node` | Jovay 链节点核心实现，包含执行、同步、RPC、存储和网络等节点能力。 |
-| TEE proving network | Jovay 证明网络中的 TEE 证明相关组件，用于提供可信执行环境下的证明能力。 |
-| ZK proving network | Jovay 证明网络中的 ZK 证明相关组件，用于生成和验证零知识证明。 |
-| Sequencer / RPC node images | Jovay 节点运行镜像和部署配置，当前版本升级说明会优先在本仓库发布。 |
+| `jovay-node` | Core Jovay node implementation, including execution, synchronization, RPC, storage, and networking capabilities. |
+| TEE proving network | TEE proving components for the Jovay proving network, providing proof capabilities based on trusted execution environments. |
+| ZK proving network | ZK proving components for the Jovay proving network, responsible for zero-knowledge proof generation and verification. |
+| Sequencer / RPC node images | Runtime images and deployment configurations for Jovay nodes. Version upgrade instructions will be published in this repository. |
 
 ## Release Documents
 
-当前仓库已有或规划中的版本文档包括：
+Current and planned release documents include:
 
 | Document | Description |
 | --- | --- |
-| [Jovay RPC Node 0.14.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.14.0/upgrade/jovay-rpc-node-upgrade-cn.md) | Jovay RPC 节点 0.14.0 升级手册，说明镜像升级、重启、日志观察和回滚流程。 |
-| [Jovay RPC Node Deployment and Management Manual](https://github.com/jovaynetwork/jovay-docs/blob/main/guide/jovay-rpc-node.md) | 历史 RPC 节点部署和管理文档，后续正式版本发布会逐步迁移到本仓库的 release 文档体系中。 |
+| [Jovay RPC Node 0.14.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.14.0/upgrade/jovay-rpc-node-upgrade.md) | Jovay RPC node v0.14.0 upgrade manual, covering image upgrade, restart, log observation, verification, and rollback procedures. |
+| [Jovay RPC Node Deployment and Management Manual](https://github.com/jovaynetwork/jovay-docs/blob/main/guide/jovay-rpc-node.md) | Historical RPC node deployment and management manual. Future formal releases will be migrated gradually into this repository's release documentation structure. |
 
 ## Official Links
 
