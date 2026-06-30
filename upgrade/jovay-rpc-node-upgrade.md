@@ -12,6 +12,27 @@ This RPC node upgrade mainly requires replacing the `l2-rpc` container image and
 
 > If the official release announcement specifies a different `Build Version`, use the version from the release announcement and replace `${Build_Version}` accordingly in the commands below.
 
+## Docker Image Details
+
+To pull the image, use the following command:
+
+```bash
+docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+```
+
+| Item | Value |
+| --- | --- |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1` |
+| Digest | `sha256:63514a9fb8ea8181a168107240ad9aff97e5c2c2b738bdf1d7fa76b32b302bf7` |
+| OS / Architecture | `linux/amd64` |
+
+You can verify the image digest before upgrading:
+
+```bash
+docker buildx imagetools inspect \
+  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+```
+
 ## Upgrade Impact
 
 - RPC service will be temporarily unavailable during the upgrade. In production, remove the RPC node from the load balancer or upstream traffic entry before upgrading, and upgrade nodes one by one.

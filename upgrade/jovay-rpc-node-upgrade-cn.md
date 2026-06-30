@@ -12,6 +12,27 @@
 
 > 如果正式 release 公告中指定了不同的 `Build Version`，请以 release 公告为准，并同步替换下文中的 `${Build_Version}`。
 
+## Docker Image Details
+
+本次升级请使用以下镜像：
+
+```bash
+docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+```
+
+| Item | Value |
+| --- | --- |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1` |
+| Digest | `sha256:63514a9fb8ea8181a168107240ad9aff97e5c2c2b738bdf1d7fa76b32b302bf7` |
+| OS / Architecture | `linux/amd64` |
+
+升级前可以使用以下命令确认镜像元信息：
+
+```bash
+docker buildx imagetools inspect \
+  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+```
+
 ## Upgrade Impact
 
 - 升级期间 RPC 服务会短暂不可用。生产环境建议先将待升级 RPC 节点从负载均衡或上游流量入口摘流，再逐台滚动升级。
