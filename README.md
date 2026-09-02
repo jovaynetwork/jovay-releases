@@ -41,6 +41,7 @@ Current and planned release documents include:
 
 | Document | Description |
 | --- | --- |
+| [Jovay RPC Node 0.15.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.0/upgrade/jovay-rpc-node-upgrade.md) | Current RPC node upgrade manual, covering image replacement, verification, the V30 activation boundary, and rollback constraints. |
 | [Jovay RPC Node 0.14.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.14.0/upgrade/jovay-rpc-node-upgrade.md) | Jovay RPC node v0.14.0 upgrade manual, covering image upgrade, restart, log observation, verification, and rollback procedures. |
 | [Jovay RPC Node Deployment and Management Manual](https://github.com/jovaynetwork/jovay-docs/blob/main/guide/jovay-rpc-node.md) | Historical RPC node deployment and management manual. Future formal releases will be migrated gradually into this repository's release documentation structure. |
 

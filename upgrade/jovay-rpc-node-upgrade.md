@@ -1,14 +1,18 @@
-# Jovay RPC Node v0.14.0 Upgrade Manual
+# Jovay RPC Node v0.15.0 Upgrade Manual
 
-This document describes how to upgrade a Jovay RPC node from v0.13.x to v0.14.0.
+This document describes how to upgrade a Jovay RPC node from v0.14.x to v0.15.0.
 
-This RPC node upgrade mainly requires replacing the `l2-rpc` container image and recreating the container. The RPC-related change in v0.14.0 is Sequencer State Derivation support, which enables Jovay ledger recovery from public L1 data. Standard RPC nodes do not need to enable `state_derivation_mode` or add State Derivation configuration for this upgrade.
+This RPC node upgrade mainly requires replacing the `l2-rpc` container image
+and recreating the container. v0.15.0 adds BatchV3-compatible L1 message
+processing and V30-gated L1 message signature verification. Standard RPC nodes
+do not need to enable `state_derivation_mode` or configure the L1 message
+Relayer address locally.
 
 ## Release Information
 
 | Product Version | Build Version | Docker Image | Description |
 | --- | --- | --- | --- |
-| v0.14.0 | 0.14.0-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1` | Support Sequencer State Derivation, enabling ledger recovery from L1 public data. Standard RPC nodes only need an image upgrade and do not need to enable `state_derivation_mode`. |
+| v0.15.0 | 0.15.0-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1` | Support BatchV3-compatible L1 message processing and the V30 protocol boundary. Standard RPC nodes only need an image upgrade. |
 
 > If the official release announcement specifies a different `Build Version`, use the version from the release announcement and replace `${Build_Version}` accordingly in the commands below.
 
@@ -17,20 +21,20 @@ This RPC node upgrade mainly requires replacing the `l2-rpc` container image and
 To pull the image, use the following command:
 
 ```bash
-docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
 ```
 
 | Item | Value |
 | --- | --- |
-| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1` |
-| Digest | `sha256:63514a9fb8ea8181a168107240ad9aff97e5c2c2b738bdf1d7fa76b32b302bf7` |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1` |
+| Digest | `sha256:612c692655744444f512ef084ff2365c1ec26594d67ade01b8163250442e5c3a` |
 | OS / Architecture | `linux/amd64` |
 
 You can verify the image digest before upgrading:
 
 ```bash
 docker buildx imagetools inspect \
-  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
 ```
 
 ## Upgrade Impact
@@ -39,6 +43,9 @@ docker buildx imagetools inspect \
 - This upgrade does not require downloading or replacing a snapshot, and it does not require clearing the `data/` directory.
 - This upgrade does not require updating `conf/VERSION`. Since v0.11.0, spec version changes have been managed through the system contract. If a future release announcement provides different instructions, follow the release announcement.
 - This upgrade does not require changing existing `conf/` files. Keep the current deployment directory's `data/`, `log/`, and `conf/` volume mounts.
+- All RPC nodes that must remain compatible with the network should be upgraded
+  before the network operator activates V30 and BatchV3. Protocol activation is
+  not part of this RPC node procedure.
 
 ## Prerequisites
 
@@ -73,7 +80,7 @@ cp docker-compose.yml docker-compose.yml.bak.$(date +%Y%m%d%H%M%S)
 ### 1. Set the target image
 
 ```bash
-export Build_Version=0.14.0-rc1
+export Build_Version=0.15.0-rc1
 export Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:${Build_Version}
 ```
 
@@ -87,12 +94,12 @@ docker pull ${Docker_Image}
 
 ### 3. Update docker-compose.yml
 
-Update the `image` of the `rpc-node` service in `docker-compose.yml` to the v0.14.0 image:
+Update the `image` of the `rpc-node` service in `docker-compose.yml` to the v0.15.0 image:
 
 ```yaml
 services:
   rpc-node:
-    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.14.0-rc1
+    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
 ```
 
 On Linux, you can also replace the image tag with the following command:
@@ -170,10 +177,13 @@ grep -iE "error|fail|fatal" $DEPLOY_DIR/log/aldaba.log | tail -50
 
 ## Rollback
 
-If the node cannot start or cannot catch up after the upgrade, roll back to the previously recorded image version first. The following example rolls back to v0.13.0:
+If the node cannot start or cannot catch up after the upgrade, first confirm
+whether V30 and BatchV3 have already been activated. Before activation, or as
+part of a rollback coordinated with the Jovay team, roll back to the previously
+recorded image version. The following example rolls back to v0.14.0:
 
 ```bash
-export Build_Version=0.13.0-rc1
+export Build_Version=0.14.0-rc1
 
 cd $DEPLOY_DIR
 sed -i 's#\(jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc\):[^[:space:]]*#\1:'"${Build_Version}"'#g' docker-compose.yml
@@ -181,6 +191,11 @@ docker-compose up -d
 ```
 
 After rollback, continue observing node status through `docker logs -f jovay-rpc`, `log/profile.log`, and `eth_blockNumber`.
+
+> Do not independently roll back to a pre-v0.15.0 image after V30 and BatchV3
+> have been activated. The old binary does not implement the protocol rules
+> required at that boundary. Contact the Jovay team and use a network-compatible
+> image or a coordinated network rollback procedure.
 
 Unless the release announcement or the Jovay team explicitly requires it, do not delete chain data directories such as `data/public` or `data/history_kvdbs` during this upgrade or rollback.
 
