@@ -1,39 +1,42 @@
-# Jovay RPC 节点 v0.15.0 升级手册
+# Jovay RPC 节点 v0.15.1 升级手册
 
-本文档用于指导 Jovay RPC 节点从 v0.14.x 升级到 v0.15.0。
+本文档用于指导 Jovay RPC 节点从 v0.15.0 升级到 v0.15.1。
 
-本次 RPC 节点升级主要是替换 `l2-rpc` 容器镜像并重建容器。v0.15.0
-新增了兼容 BatchV3 的 L1 消息处理，以及受 V30 版本边界控制的 L1
-消息签名校验。普通 RPC 节点不需要启用 `state_derivation_mode`，也不需要在
-本地配置 L1 消息 Relayer 地址。
+本次升级方式不变：替换节点容器镜像并重建容器，同时保留现有数据和配置挂载。
+v0.15.1 加强 typed transaction 签名合法性校验，确保 Batch 序列化能够无损保留
+历史异常 `yParity`，避免超大 MODEXP 输入触发异常内存分配，并扩展基于
+execution-specs 的 EIP 兼容性测试覆盖；同时在 Spec 31 下新增 Osaka MODEXP
+规则，包括 EIP-7823 和 EIP-7883。
 
 ## Release Information
 
 | Product Version | Build Version | Docker Image | Description |
 | --- | --- | --- | --- |
-| v0.15.0 | 0.15.0-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1` | 支持兼容 BatchV3 的 L1 消息处理和 V30 协议边界；普通 RPC 节点只需升级镜像。 |
+| v0.15.1 | 0.15.1-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1` | EVM 兼容性和稳定性维护版本；现有 RPC 节点的数据与配置可继续保留。 |
 
 > 如果正式 release 公告中指定了不同的 `Build Version`，请以 release 公告为准，并同步替换下文中的 `${Build_Version}`。
+
+> v0.15.1 的公开节点产物发布在 `l2-sequencer` 镜像仓库中；现有 RPC 节点的部署角色、服务名称、数据目录结构和升级方式均保持不变。
 
 ## Docker Image Details
 
 本次升级请使用以下镜像：
 
 ```bash
-docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
+docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
 ```
 
 | Item | Value |
 | --- | --- |
-| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1` |
-| Digest | `sha256:612c692655744444f512ef084ff2365c1ec26594d67ade01b8163250442e5c3a` |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1` |
+| Digest | `sha256:6f7e35a852914116ad117efe5d41fb88472f2c9573fe2e28576f1d8a023ae21b` |
 | OS / Architecture | `linux/amd64` |
 
 升级前可以使用以下命令确认镜像元信息：
 
 ```bash
 docker buildx imagetools inspect \
-  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
+  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
 ```
 
 ## Upgrade Impact
@@ -42,15 +45,17 @@ docker buildx imagetools inspect \
 - 本次升级不需要重新下载或替换 snapshot，不需要清空 `data/` 目录。
 - 本次升级不需要更新 `conf/VERSION`。自 0.11.0 之后，spec version 变更通过系统合约管理；如后续 release 公告另有说明，以公告为准。
 - 本次升级不要求修改现有 `conf/` 配置。请保留当前部署目录下的 `data/`、`log/`、`conf/` 挂载方式。
-- 所有需要继续兼容网络的 RPC 节点，应在网络运营方激活 V30 和 BatchV3
-  之前完成升级。协议激活不属于本 RPC 节点升级手册的操作范围。
+- 镜像升级本身不会修改链上的 spec version 排期，也不需要执行数据库迁移或合约迁移。
+- Spec 31 激活是独立的网络运营操作。激活前必须确认外部 RPC、内部 RPC、主备
+  Sequencer、Tracer，以及依赖区块或 Trace 数据的 Relayer 和监控链路均已运行兼容
+  Spec 31 的版本；协议激活不属于本 RPC 节点升级手册的操作范围。
 
 ## Prerequisites
 
 升级前确认：
 
 1. 当前 RPC 节点运行正常，区块高度持续增长。
-2. 宿主机可以拉取 Jovay release registry 中的 `l2-rpc` 镜像。
+2. 宿主机可以拉取 Jovay release registry 中的 `l2-sequencer` 镜像。
 3. 已确认当前部署目录，例如：
 
 ```bash
@@ -78,8 +83,8 @@ cp docker-compose.yml docker-compose.yml.bak.$(date +%Y%m%d%H%M%S)
 ### 1. Set the target image
 
 ```bash
-export Build_Version=0.15.0-rc1
-export Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:${Build_Version}
+export Build_Version=0.15.1-rc1
+export Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:${Build_Version}
 ```
 
 如 release 公告指定了不同的 `Build_Version`，请替换为公告中的版本号。
@@ -92,19 +97,19 @@ docker pull ${Docker_Image}
 
 ### 3. Update docker-compose.yml
 
-将 `docker-compose.yml` 中 `rpc-node` 服务的 `image` 修改为 v0.15.0 镜像：
+将 `docker-compose.yml` 中 `rpc-node` 服务的 `image` 修改为 v0.15.1 镜像：
 
 ```yaml
 services:
   rpc-node:
-    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
+    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
 ```
 
 也可以在 Linux 环境中使用以下命令替换镜像 tag：
 
 ```bash
 cd $DEPLOY_DIR
-sed -i 's#\(jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc\):[^[:space:]]*#\1:'"${Build_Version}"'#g' docker-compose.yml
+sed -i -E "s#jovay-release-registry\\.cn-hongkong\\.cr\\.aliyuncs\\.com/jovay/l2-(rpc|sequencer):[^[:space:]]*#${Docker_Image}#g" docker-compose.yml
 ```
 
 ### 4. Recreate the container
@@ -175,23 +180,23 @@ grep -iE "error|fail|fatal" $DEPLOY_DIR/log/aldaba.log | tail -50
 
 ## Rollback
 
-如果升级后节点无法正常启动或无法追块，先确认网络是否已经激活 V30 和
-BatchV3。在协议激活前，或者 Jovay 团队协调实施整体回滚时，可以回退到升级前
-记录的镜像版本。以下示例回退到 v0.14.0：
+如果升级后节点无法正常启动或无法追块，请先确认 Spec 31 是否已经激活。在激活前，
+或者由 Jovay 团队协调实施网络级回滚时，可以回退到升级前记录的镜像版本，并保留
+日志用于排查。以下示例回退到 v0.15.0 RPC 镜像：
 
 ```bash
-export Build_Version=0.14.0-rc1
+export Previous_Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
 
 cd $DEPLOY_DIR
-sed -i 's#\(jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc\):[^[:space:]]*#\1:'"${Build_Version}"'#g' docker-compose.yml
+sed -i -E "s#jovay-release-registry\\.cn-hongkong\\.cr\\.aliyuncs\\.com/jovay/l2-(rpc|sequencer):[^[:space:]]*#${Previous_Docker_Image}#g" docker-compose.yml
 docker-compose up -d
 ```
 
 回滚后继续通过 `docker logs -f jovay-rpc`、`log/profile.log` 和 `eth_blockNumber` 观察节点状态。
 
-> V30 和 BatchV3 激活后，不要自行回退到 v0.15.0 之前的镜像。旧版本二进制
-> 不具备该协议边界要求的处理规则。请联系 Jovay 团队，使用与当前网络兼容的
-> 镜像，或者执行经过协调的网络级回滚方案。
+> Spec 31 激活后，不要自行回退到 v0.15.0 或更早的镜像，这些版本不具备
+> Spec 31 所需的 MODEXP 处理规则。请联系 Jovay 团队，使用与当前网络兼容的镜像，
+> 或者执行经过协调的网络级回滚方案。
 
 除非 release 公告或 Jovay 团队明确要求，不要在本次升级或回滚过程中删除 `data/public`、`data/history_kvdbs` 等链数据目录。
 
