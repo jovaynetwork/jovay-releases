@@ -31,7 +31,19 @@
 | `jovay-node` | Jovay 链节点核心实现，包含执行、同步、RPC、存储和网络等节点能力。 |
 | TEE proving network | Jovay 证明网络中的 TEE 证明相关组件，用于提供可信执行环境下的证明能力。 |
 | ZK proving network | Jovay 证明网络中的 ZK 证明相关组件，用于生成和验证零知识证明。 |
-| Sequencer / RPC node images | Jovay 节点运行镜像和部署配置，当前版本升级说明会优先在本仓库发布。 |
+| Sequencer 部署 | 下方的外部 RPC 节点手册不适用于出块节点。 |
+
+## RPC 节点发布说明 (v0.15.1-rc1)
+
+本版加强类型化交易签名校验，在 Batch 编码时保留历史 `yParity` 原值，并增加 Spec 31 下的 MODEXP 规则。端到端执行测试覆盖 L1 批次提交与 TEE 验证。
+
+| 项目 | 内容 |
+| --- | --- |
+| 镜像 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.1-rc1` |
+| Manifest 摘要 | `sha256:428a7ec1ab132f98e7352d34d30cf742d3d3e4cb38cfdb53392d8f68e27bb628` |
+| 平台 | `linux/amd64` |
+
+标准外部 RPC 节点应沿用 `l2-rpc` 镜像系列，保留全量状态 KV 缓存（全缓存）及全部数据、日志和配置挂载。节点角色、缓存模式或磁盘布局不同或无法核实时，保留原部署。
 
 ## Release Documents
 
@@ -39,7 +51,7 @@
 
 | Document | Description |
 | --- | --- |
-| [Jovay RPC 节点 0.15.1 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.1/upgrade/jovay-rpc-node-upgrade-cn.md) | 当前 RPC 节点升级手册，包含 `0.15.1-rc1` 镜像替换、升级验证和回滚流程。 |
+| [Jovay RPC 节点 0.15.1 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.1/upgrade/jovay-rpc-node-upgrade-cn.md) | 升级前核对 `0.15.1-rc1` 摘要，检查全缓存、挂载、恢复方案和 Spec 31 回滚限制。 |
 | [Jovay RPC 节点 0.15.0 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.0/upgrade/jovay-rpc-node-upgrade-cn.md) | 上一版本 RPC 节点升级手册，包含镜像替换、升级验证、V30 激活边界和回滚约束。 |
 | [Jovay RPC Node 0.14.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.14.0/upgrade/jovay-rpc-node-upgrade-cn.md) | Jovay RPC 节点 0.14.0 升级手册，说明镜像升级、重启、日志观察和回滚流程。 |
 | [Jovay RPC Node Deployment and Management Manual](https://github.com/jovaynetwork/jovay-docs/blob/main/guide/jovay-rpc-node.md) | 历史 RPC 节点部署和管理文档，后续正式版本发布会逐步迁移到本仓库的 release 文档体系中。 |

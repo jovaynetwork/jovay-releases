@@ -1,228 +1,192 @@
 # Jovay RPC 节点 v0.15.1 升级手册
 
-本文档用于指导 Jovay RPC 节点从 v0.15.0 升级到 v0.15.1。
+[English](./jovay-rpc-node-upgrade.md) | 中文
 
-本次升级方式不变：替换节点容器镜像并重建容器，同时保留现有数据和配置挂载。
-v0.15.1 加强 typed transaction 签名合法性校验，确保 Batch 序列化能够无损保留
-历史异常 `yParity`，避免超大 MODEXP 输入触发异常内存分配，并扩展基于
-execution-specs 的 EIP 兼容性测试覆盖；同时在 Spec 31 下新增 Osaka MODEXP
-规则，包括 EIP-7823 和 EIP-7883。
+本手册适用于从 v0.15.0 升级到 `0.15.1-rc1` 的标准外部 RPC 节点。节点需已运行 `linux/amd64` 版 `l2-rpc`。沿用原镜像仓库，只升级 RPC 服务。
+
+> **保留全量状态 KV 缓存（全缓存）。** 本流程仅适用于原地升级现有 `l2-rpc` 节点。镜像系列不同、未启用全缓存，或节点角色、实际缓存模式、磁盘布局任一项未核实时，停止并保留原部署。不要在现有账本上切换镜像系列或更改缓存模式。
 
 ## Release Information
 
-| Product Version | Build Version | Docker Image | Description |
-| --- | --- | --- | --- |
-| v0.15.1 | 0.15.1-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1` | EVM 兼容性和稳定性维护版本；现有 RPC 节点的数据与配置可继续保留。 |
-
-> 如果正式 release 公告中指定了不同的 `Build Version`，请以 release 公告为准，并同步替换下文中的 `${Build_Version}`。
-
-> v0.15.1 的公开节点产物发布在 `l2-sequencer` 镜像仓库中；现有 RPC 节点的部署角色、服务名称、数据目录结构和升级方式均保持不变。
-
-## Docker Image Details
-
-本次升级请使用以下镜像：
-
-```bash
-docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
-```
+本版加强了类型化交易的 `yParity`、签名标量和 EIP-2 低 `s` 校验，拒绝无效签名，并在恢复交易池时跳过无效的持久化交易。Relayer 在 Batch 编码时保留历史 `yParity` 原值。MODEXP 改进了超长输入处理，在 Spec 31 下执行 EIP-7823 和 EIP-7883 的 Osaka 规则。执行测试覆盖 L2 回执、L1 批次提交与 TEE 验证。
 
 | Item | Value |
 | --- | --- |
-| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1` |
-| Digest | `sha256:6f7e35a852914116ad117efe5d41fb88472f2c9573fe2e28576f1d8a023ae21b` |
+| 适用范围 | 标准外部 RPC 节点 |
+| Product Version | v0.15.1 |
+| Build Version | `0.15.1-rc1` |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.1-rc1` |
+| Digest | `sha256:428a7ec1ab132f98e7352d34d30cf742d3d3e4cb38cfdb53392d8f68e27bb628` |
 | OS / Architecture | `linux/amd64` |
 
-升级前可以使用以下命令确认镜像元信息：
+## Verify the Public Image Digest
+
+在拉取镜像或修改部署前，查询上表指定标签的外仓 manifest。
 
 ```bash
-docker buildx imagetools inspect \
-  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
+docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.1-rc1
 ```
+
+逐字比对顶层 `Digest` 和表内完整摘要。**查询失败、摘要缺失或不一致时立即停止。** 本地镜像 ID、配置摘要或其他仓库的摘要均不能代替本次核验。
 
 ## Upgrade Impact
 
-- 升级期间 RPC 服务会短暂不可用。生产环境建议先将待升级 RPC 节点从负载均衡或上游流量入口摘流，再逐台滚动升级。
-- 本次升级不需要重新下载或替换 snapshot，不需要清空 `data/` 目录。
-- 本次升级不需要更新 `conf/VERSION`。自 0.11.0 之后，spec version 变更通过系统合约管理；如后续 release 公告另有说明，以公告为准。
-- 本次升级不要求修改现有 `conf/` 配置。请保留当前部署目录下的 `data/`、`log/`、`conf/` 挂载方式。
-- 镜像升级本身不会修改链上的 spec version 排期，也不需要执行数据库迁移或合约迁移。
-- Spec 31 激活是独立的网络运营操作。激活前必须确认外部 RPC、内部 RPC、主备
-  Sequencer、Tracer，以及依赖区块或 Trace 数据的 Relayer 和监控链路均已运行兼容
-  Spec 31 的版本；协议激活不属于本 RPC 节点升级手册的操作范围。
+逐台升级 RPC 节点，确保其余节点能在单台停机期间承接流量。保留现有账本、创世配置、节点身份及 `data/`、`log/`、`conf/` 挂载。不要清空数据目录、替换快照或修改 `conf/VERSION`。
+
+标准 RPC 节点无需迁移本地数据库或合约。保留现有状态派生和 L1 消息配置。更换镜像不会改变链上协议排期。Spec 31 激活属于独立的网络操作。继续之前请先阅读[回滚限制](#rollback)。
 
 ## Prerequisites
 
-升级前确认：
-
-1. 当前 RPC 节点运行正常，区块高度持续增长。
-2. 宿主机可以拉取 Jovay release registry 中的 `l2-sequencer` 镜像。
-3. 已确认当前部署目录，例如：
+以下示例在原部署目录中执行，使用 Bash、Docker Compose v2、`curl` 和 `jq`，假定 `rpc-node` 服务仅有一个容器 `jovay-rpc`。请全程使用实际名称，沿用原 Compose 项目、文件顺序和环境参数。任一命令失败或出现无法解释的差异，立即停止。
 
 ```bash
-export DEPLOY_DIR=/path/to/jovay-rpc
+docker compose ps rpc-node
+docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Status}}' jovay-rpc
+docker image inspect --format '{{json .RepoDigests}}' "$(docker inspect --format '{{.Image}}' jovay-rpc)"
+docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' jovay-rpc
 ```
 
-4. 已记录当前镜像版本，便于异常时回滚：
+| 检查项 | 必须满足的条件 |
+| --- | --- |
+| 节点角色 | 确认该节点只提供 RPC 服务。出块、备机或状态派生角色需使用各自的升级流程。不能根据服务名称推断角色或缓存模式。 |
+| 镜像系列 | 核对运行中的镜像 ID 与原仓库摘要的对应关系，仅继续处理已核实的 `linux/amd64` 版 `l2-rpc` 节点。 |
+| 缓存模式 | `l2-rpc` 模板默认将 `mygrid_client_enable_full_state_kv_db` 设为 `true`。挂载文件可能覆盖镜像默认值，须核对当前和目标部署的实际生效值均为 `true`。 |
+| 数据布局 | 确认两套配置的账本路径和所有数据路径均指向相同的原有卷。逐一核对独立磁盘、读写权限和实际路径下的原始启动标记。 |
+
+比对当前卷来源、容器内目标路径与拟用 Compose 配置。下表列出标准部署的挂载关系。保留已有的自定义挂载和分盘，包括全量状态 KV 数据库。任何路径指向空卷或其他卷时立即停止。
+
+| 现有宿主机路径 | 标准容器路径 |
+| --- | --- |
+| `data/` | `/opt/l2_deploy/light/data` |
+| `log/` | `/opt/l2_deploy/light/log` |
+| `conf/` | `/opt/l2_deploy/conf` |
+| `conf/VERSION` | `/opt/l2_deploy/bin/VERSION` |
+
+核对挂载的输入文件与启动后生成的运行配置。以下示例使用标准路径，自定义布局应以进程实际读取的文件为准。演练和重建后都要复查。缺失 `.first_run_completed` 可能触发新账本初始化。**实际路径缺少原始标记时立即停止，禁止手动补造。**
 
 ```bash
-cd $DEPLOY_DIR
-docker inspect --format '{{.Config.Image}}' jovay-rpc
+docker exec jovay-rpc jq -e '.config.mygrid.expert_flags.mygrid_client_enable_full_state_kv_db == true' /opt/l2_deploy/conf/mygrid.conf.json
+docker exec jovay-rpc jq -e '.config.mygrid.expert_flags.mygrid_client_enable_full_state_kv_db == true' /opt/l2_deploy/light/conf/mygrid.conf.json
+docker exec jovay-rpc sh -ec 'test -f "${MYGRID_PLACEMENT_DIR:?}/${MYGRID_PROJECT_DATA_PATH:?}/.first_run_completed"'
 ```
 
-5. 备份当前 `docker-compose.yml`：
-
-```bash
-cd $DEPLOY_DIR
-cp docker-compose.yml docker-compose.yml.bak.$(date +%Y%m%d%H%M%S)
-```
-
-> 如果环境使用 Docker Compose v2，可将下文中的 `docker-compose` 替换为 `docker compose`。
+记录原镜像摘要、配置、挂载、稳定高度和区块哈希。安全备份 Compose 文件及配置，准备覆盖全部数据卷的一致恢复点。按[升级后检查](#post-upgrade-checks)确认当前节点健康且高度持续增长。
 
 ## Upgrade Steps
 
-### 1. Set the target image
+### 1. Pull the pinned image and rehearse
+
+仅在上述检查全部通过后，按 manifest 摘要拉取镜像。平台必须为 `linux/amd64`。记录本地镜像 ID，供启动后核对。
 
 ```bash
-export Build_Version=0.15.1-rc1
-export Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:${Build_Version}
+IMAGE='jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc@sha256:428a7ec1ab132f98e7352d34d30cf742d3d3e4cb38cfdb53392d8f68e27bb628'
+docker pull --platform linux/amd64 "$IMAGE"
+docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```
 
-如 release 公告指定了不同的 `Build_Version`，请替换为公告中的版本号。
+先在起始版本、缓存模式、磁盘布局均相同的隔离副本上演练以下步骤。副本不得接入业务流量或访问在线节点的卷。验证历史读取、追块、冷启动和恢复。**演练或恢复验证未完成时停止。**
 
-### 2. Pull the new image
+### 2. Pin the RPC service image
 
-```bash
-docker pull ${Docker_Image}
-```
-
-### 3. Update docker-compose.yml
-
-将 `docker-compose.yml` 中 `rpc-node` 服务的 `image` 修改为 v0.15.1 镜像：
+在原 `docker-compose.yml` 或等效 Compose 配置文件中仅修改目标服务的 `image` 字段。以下片段仅展示修改位置，保留其余配置，包括所有挂载和优雅退出等待时间。
 
 ```yaml
 services:
   rpc-node:
-    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
+    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc@sha256:428a7ec1ab132f98e7352d34d30cf742d3d3e4cb38cfdb53392d8f68e27bb628
 ```
-
-也可以在 Linux 环境中使用以下命令替换镜像 tag：
 
 ```bash
-cd $DEPLOY_DIR
-sed -i -E "s#jovay-release-registry\\.cn-hongkong\\.cr\\.aliyuncs\\.com/jovay/l2-(rpc|sequencer):[^[:space:]]*#${Docker_Image}#g" docker-compose.yml
+docker compose config --quiet
+docker compose config --images rpc-node
 ```
 
-### 4. Recreate the container
+解析得到的 RPC 镜像必须与固定摘要引用完全一致。核对宿主机路径、挂载目标、权限和启动路径与原记录一致。若其他服务或配置有变化，摘流前停止。
+
+### 3. Drain and stop one node
+
+将该节点从流量入口摘除，等待在途请求结束，记录最后一个稳定块。按演练验证过的方式让进程正常退出。
 
 ```bash
-cd $DEPLOY_DIR
-docker-compose up -d
+docker compose stop rpc-node
+docker inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' jovay-rpc
 ```
 
-`docker-compose up -d` 会根据新的 image 配置重建 `jovay-rpc` 容器，并保留现有 volume 挂载的数据和配置。
+确认容器正常退出，状态与演练时一致（例如 `exited 0 false`），且原进程已释放数据库。超时、被强制终止或无法确认数据库占用情况时停止。禁止两个进程同时打开同一数据库。
 
-### 5. Check startup logs
+### 4. Recreate only the RPC service
+
+启动前再次核对各数据盘和启动标记，继续保持摘流。
 
 ```bash
-docker logs -f jovay-rpc
+docker compose up -d --no-deps --no-build --pull never rpc-node
+docker compose ps rpc-node
+docker inspect --format '{{.Config.Image}} {{.Image}} {{.RestartCount}}' jovay-rpc
+docker logs --tail 100 jovay-rpc
 ```
 
-看到以下日志时，说明 RPC 节点进程已启动成功：
-
-```plain
-App Initialize succeed
-```
-
-随后观察 `profile.log`，确认稳定块高度持续增长：
-
-```bash
-tail -f $DEPLOY_DIR/log/profile.log | grep "Tag: UpdateStableBlock"
-```
-
-日志中应持续出现递增的 `BLOCKNUMBER` 或 `SEQNUMBER`。
-
-### 6. Verify JSON-RPC
-
-查询当前区块高度：
-
-```bash
-curl 127.0.0.1:18100/ \
-  -X POST \
-  -H "Content-Type: application/json" \
-  --data '{"method":"eth_blockNumber","params":[],"id":1,"jsonrpc":"2.0"}'
-```
-
-间隔一段时间重复查询，确认返回高度持续增长。
+核对容器的镜像引用和镜像 ID 与第 1 步一致。复查启动后生成的配置、缓存模式、挂载和节点身份。确认出现 `App Initialize succeed`，并检查 `log/profile.log` 中 `Tag: UpdateStableBlock` 的高度持续增长。若节点开始初始化新账本、反复重启或报告存储错误，立即停止该节点，保持隔离。
 
 ## Post-upgrade Checks
 
-升级完成后建议检查：
-
-1. 容器使用的镜像已切换到目标版本：
+使用本机 HTTP 直连地址和同一网络上的独立可信参考节点。将 `PEER_RPC` 设为参考节点的 URL，根据网络配置设置十六进制的 `EXPECTED_CHAIN_ID`（例如 Jovay Testnet 为 `0x1ed1bf`）。在同一 Bash 会话内执行以下两段示例。第一段依次输出本机和参考节点的链 ID、最新高度和安全高度。报错或缺少结果时立即停止。
 
 ```bash
-docker inspect --format '{{.Config.Image}}' jovay-rpc
+NODE_RPC='http://127.0.0.1:18100/'
+jovay_check_rpc() {
+  curl -fsS --max-time 10 -H 'Content-Type: application/json' --data "$2" "$1" |
+    jq -ce 'if .error or .result == null then error("RPC check failed") else .result end'
+}
+(
+  set -eo pipefail
+  for endpoint in "$NODE_RPC" "${PEER_RPC:?Set the trusted peer URL}"; do
+    jovay_check_rpc "$endpoint" '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' |
+      jq -er --arg chain "${EXPECTED_CHAIN_ID:?Set the expected chain ID}" 'if . == $chain then . else error("Wrong chain ID") end'
+    jovay_check_rpc "$endpoint" '{"jsonrpc":"2.0","id":2,"method":"eth_blockNumber","params":[]}' |
+      jq -er 'select(test("^0x[0-9a-fA-F]+$"))'
+    jovay_check_rpc "$endpoint" '{"jsonrpc":"2.0","id":3,"method":"eth_getBlockByNumber","params":["safe",false]}' |
+      jq -er '.number | select(test("^0x[0-9a-fA-F]+$"))'
+  done
+)
 ```
 
-2. 容器状态正常：
+两端链 ID 均须与 `EXPECTED_CHAIN_ID` 相同。重复查询确认节点追平。取两端 **safe** 高度中的较低值，将带 `0x` 前缀的十六进制高度赋给 `HEIGHT`。在两端查询这一固定高度。
 
 ```bash
-docker ps --filter name=jovay-rpc
+(
+  set -eo pipefail
+  request=$(jq -cn --arg h "${HEIGHT:?Set a shared safe block height}" \
+    '{jsonrpc:"2.0",id:4,method:"eth_getBlockByNumber",params:[$h,false]}')
+  for endpoint in "$NODE_RPC" "${PEER_RPC:?}"; do
+    jovay_check_rpc "$endpoint" "$request"
+  done | jq -se --arg h "$HEIGHT" '
+    map({number,hash,parentHash,stateRoot,transactionsRoot,receiptsRoot}) |
+    if length == 2 and .[0] == .[1] and .[0].number == $h and
+       (.[0] | del(.number) | all(.[]; type == "string" and test("^0x[0-9a-fA-F]{64}$")))
+    then .[0] else error("Missing or mismatched block data") end'
+)
 ```
 
-3. 关键日志没有持续新增的异常：
-
-```bash
-grep -iE "error|fail|fatal" $DEPLOY_DIR/log/aldaba.log | tail -50
-```
-
-4. RPC 区块高度持续追块，且上游负载均衡或业务调用恢复正常。
+1. 两端块号均等于 `HEIGHT` 且区块哈希、父块哈希、状态根、交易根、回执根五项均一致时，命令输出一组比对结果。对停机前记录的最后一个稳定块和重启后新增的稳定块分别复核。仅高度增长不能通过验收。
+2. 与参考节点比对历史余额、类型化交易字段（包括 `yParity`）和交易回执。验证 WebSocket 订阅能重新连接且节点能持续响应请求。
+3. 全部检查通过后逐步恢复流量。观察 RPC 错误、延迟、重启次数和同步状态，至少持续五分钟并覆盖一个完整服务周期，再处理下一台。
 
 ## Rollback
 
-如果升级后节点无法正常启动或无法追块，请先确认 Spec 31 是否已经激活。在激活前，
-或者由 Jovay 团队协调实施网络级回滚时，可以回退到升级前记录的镜像版本，并保留
-日志用于排查。以下示例回退到 v0.15.0 RPC 镜像：
+若启动失败、同步停滞、任一比对失败或 RPC 错误增多，暂停后续升级。将异常节点摘流，保留日志、数据、配置差异及最后一致的区块。
 
-```bash
-export Previous_Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
+> **Spec 31 一经登记，即使尚未激活，也禁止回退到 v0.15.0 或更早版本。** 如登记交易仍在处理中或排期无法确认，保持节点隔离并联系 Jovay 团队。恢复版本必须同时兼容当前和已排期的协议规则。
 
-cd $DEPLOY_DIR
-sed -i -E "s#jovay-release-registry\\.cn-hongkong\\.cr\\.aliyuncs\\.com/jovay/l2-(rpc|sequencer):[^[:space:]]*#${Previous_Docker_Image}#g" docker-compose.yml
-docker-compose up -d
-```
+- 若变更尚未生效，原进程仍健康且符合协议要求，恢复备份的 Compose 配置并核对运行镜像。
+- 仅在协议允许且恢复演练通过时，停止新容器并确认进程退出，按记录的**原镜像摘要**恢复镜像及配套配置。只有能证明没有新写入，或已用旧版本在新数据副本上通过读写、冷启动、追块和同高比对，才可复用原卷。
+- 如果数据兼容性不明确，保留原盘。在隔离环境的独立卷上恢复已验证的恢复点并重新同步，或使用兼容版本向前修复。禁止清空账本或让另一个进程同时使用原卷。
 
-回滚后继续通过 `docker logs -f jovay-rpc`、`log/profile.log` 和 `eth_blockNumber` 观察节点状态。
-
-> Spec 31 激活后，不要自行回退到 v0.15.0 或更早的镜像，这些版本不具备
-> Spec 31 所需的 MODEXP 处理规则。请联系 Jovay 团队，使用与当前网络兼容的镜像，
-> 或者执行经过协调的网络级回滚方案。
-
-除非 release 公告或 Jovay 团队明确要求，不要在本次升级或回滚过程中删除 `data/public`、`data/history_kvdbs` 等链数据目录。
+确认允许回滚后，仅为 `rpc-node` 恢复原 `l2-rpc` 镜像及配套配置，镜像按记录的原仓库摘要固定。复核解析出的摘要和挂载，按单服务流程启动并完成全部[升级后检查](#post-upgrade-checks)，通过后再恢复流量。
 
 ## Troubleshooting
 
-### Image pull failed
-
-检查宿主机网络、镜像仓库访问权限以及 `Docker_Image` 是否与 release 公告一致。
-
-### Container repeatedly restarts
-
-查看容器标准输出和 `aldaba.log`：
-
-```bash
-docker logs --tail 200 jovay-rpc
-tail -200 $DEPLOY_DIR/log/aldaba.log
-```
-
-重点确认配置文件挂载路径是否仍然正确，以及 `conf/` 中现有配置是否被误覆盖。
-
-### Block height does not increase
-
-先确认容器已启动成功，再检查：
-
-1. `log/profile.log` 是否持续输出 `Tag: UpdateStableBlock`。
-2. 当前节点是否能访问 Jovay 网络的 HTTP/P2P endpoint。
-3. `eth_blockNumber` 是否可正常返回。
-
-如果高度长时间不增长，建议先摘流该节点，保留日志后再回滚镜像。
+| 现象 | 处理方法 |
+| --- | --- |
+| 无法查询 manifest 或摘要不一致 | 核对仓库访问权限和完整标签。摘要核实前保留原镜像。 |
+| 意外初始化或循环重启 | 停止异常节点。对照备份核查启动标记、磁盘挂载、文件属主及生成配置。 |
+| 高度停滞或同高区块根不一致 | 保持摘流。结合最后一致区块核查 `log/profile.log` 和 `log/aldaba.log`，检查对等节点连通性，并按上文回滚条件处理。 |
