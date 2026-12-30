@@ -1,0 +1,20 @@
+README-CN.md
+  h_58718d8b21f536 34-46,54
+README.md
+  h_58718d8b21f536 36-48,56
+upgrade/jovay-rpc-node-upgrade-cn.md
+  h_58718d8b21f536 5,7,18-19,27,36,52-53,56-65,68-69,82,96,104,178,184
+upgrade/jovay-rpc-node-upgrade.md
+  h_58718d8b21f536 5,7,18-19,27,36,52-53,56-65,68-69,82,96,104,178,184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "0c8d1005380c9f2dc07264b4b2d8ecedda29e811",
+  "prompts": {},
+  "humans": {
+    "h_58718d8b21f536": {
+      "author": "zouxyan <zouxueyan.zxy@antgroup.com>"
+    }
+  }
+}
