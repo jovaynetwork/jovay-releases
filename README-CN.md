@@ -39,8 +39,9 @@
 
 | Document | Description |
 | --- | --- |
-| [Jovay RPC 节点 0.15.1 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.1/upgrade/jovay-rpc-node-upgrade-cn.md) | 当前 RPC 节点升级手册，包含 `0.15.1-rc1` 镜像替换、升级验证和回滚流程。 |
-| [Jovay RPC 节点 0.15.0 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.0/upgrade/jovay-rpc-node-upgrade-cn.md) | 上一版本 RPC 节点升级手册，包含镜像替换、升级验证、V30 激活边界和回滚约束。 |
+| [Jovay RPC 节点 0.15.2 升级手册（Testnet）](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.2/upgrade/jovay-rpc-node-upgrade-cn.md) | 包含 `0.15.2-rc1` 摘要、兼容性检查、验证和恢复步骤。仅适用于已运行 `l2-sequencer` 且未开启全缓存的 RPC 节点。`l2-rpc` 和全缓存节点请保留原镜像。 |
+| [Jovay RPC 节点 0.15.1 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.1/upgrade/jovay-rpc-node-upgrade-cn.md) | 历史手册，包含 `0.15.1-rc1` 镜像替换、升级验证和回滚流程。 |
+| [Jovay RPC 节点 0.15.0 升级手册](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.0/upgrade/jovay-rpc-node-upgrade-cn.md) | 历史手册，包含镜像替换、升级验证、V30 激活边界和回滚约束。 |
 | [Jovay RPC Node 0.14.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.14.0/upgrade/jovay-rpc-node-upgrade-cn.md) | Jovay RPC 节点 0.14.0 升级手册，说明镜像升级、重启、日志观察和回滚流程。 |
 | [Jovay RPC Node Deployment and Management Manual](https://github.com/jovaynetwork/jovay-docs/blob/main/guide/jovay-rpc-node.md) | 历史 RPC 节点部署和管理文档，后续正式版本发布会逐步迁移到本仓库的 release 文档体系中。 |
 

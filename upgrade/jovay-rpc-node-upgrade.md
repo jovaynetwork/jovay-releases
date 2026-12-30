@@ -1,236 +1,181 @@
-# Jovay RPC Node v0.15.1 Upgrade Manual
+# Jovay RPC Node v0.15.2 Upgrade Manual (Testnet)
 
-This document describes how to upgrade a Jovay RPC node from v0.15.0 to v0.15.1.
+English | [中文](./jovay-rpc-node-upgrade-cn.md)
 
-The upgrade procedure is unchanged: replace the node container image and
-recreate the container while preserving the existing data and configuration
-mounts. v0.15.1 hardens typed-transaction signature validation, preserves
-historical abnormal `yParity` values during Batch serialization, prevents
-oversized MODEXP inputs from causing excessive memory allocation, adds Osaka
-MODEXP behavior for EIP-7823 and EIP-7883 behind Spec 31, and expands
-execution-specs conformance coverage.
+This guide covers the move from v0.15.0 to `0.15.2-rc1` on **Jovay Testnet only**. It applies to RPC nodes already running `l2-sequencer` on `linux/amd64` with full-state KV caching disabled.
+
+> **Do not replace `l2-rpc` with `l2-sequencer`.** Keep the current image if full caching is enabled or if the node role, image family, cache mode, or data layout is unverified. Wait for a validated upgrade path for that configuration. Do not disable full caching to use this image.
 
 ## Release Information
 
-| Product Version | Build Version | Docker Image | Description |
-| --- | --- | --- | --- |
-| v0.15.1 | 0.15.1-rc1 | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1` | EVM compatibility and robustness maintenance release. Existing RPC node data and configuration can be preserved. |
-
-> If the official release announcement specifies a different `Build Version`, use the version from the release announcement and replace `${Build_Version}` accordingly in the commands below.
-
-> The v0.15.1 public node artifact is published in the `l2-sequencer` image repository. The deployment role, service name, data layout, and upgrade procedure for an existing RPC node remain unchanged.
-
-## Docker Image Details
-
-To pull the image, use the following command:
-
-```bash
-docker pull jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
-```
+The release candidate fixes duplicate WebSocket log notifications and keeps `logIndex` consistent across subscriptions, transaction receipts, and block receipts. It also improves transaction pool startup and limits the number and total size of outstanding RPC requests under load.
 
 | Item | Value |
 | --- | --- |
-| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1` |
-| Digest | `sha256:6f7e35a852914116ad117efe5d41fb88472f2c9573fe2e28576f1d8a023ae21b` |
+| Network / Chain ID | Jovay Testnet · `2019775` (`0x1ed1bf`) |
+| Product Version | v0.15.2 |
+| Build Version | `0.15.2-rc1` |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.2-rc1` |
+| Digest | `sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706` |
 | OS / Architecture | `linux/amd64` |
 
-You can verify the image digest before upgrading:
+## Verify the Public Image Digest
+
+Read the manifest for the exact tag above before pulling the image or changing the deployment.
 
 ```bash
-docker buildx imagetools inspect \
-  jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
+docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.2-rc1
 ```
+
+Compare the top-level `Digest` with the full value in the table. **Stop if the lookup fails or the digest is missing or different.** A local image ID, a configuration digest, or a digest from another registry cannot serve as this check.
 
 ## Upgrade Impact
 
-- RPC service will be temporarily unavailable during the upgrade. In production, remove the RPC node from the load balancer or upstream traffic entry before upgrading, and upgrade nodes one by one.
-- This upgrade does not require downloading or replacing a snapshot, and it does not require clearing the `data/` directory.
-- This upgrade does not require updating `conf/VERSION`. Since v0.11.0, spec version changes have been managed through the system contract. If a future release announcement provides different instructions, follow the release announcement.
-- This upgrade does not require changing existing `conf/` files. Keep the current deployment directory's `data/`, `log/`, and `conf/` volume mounts.
-- The image upgrade does not itself modify the on-chain spec-version schedule,
-  and it does not require a database or contract migration.
-- Spec 31 activation is a separate network-operator action. Before activation,
-  the operator must confirm that external RPC nodes, internal RPC nodes, active
-  and standby Sequencers, Tracers, and dependent Relayer or monitoring paths all
-  run compatible binaries. Protocol activation is not part of this RPC node
-  procedure.
+Upgrade one RPC node at a time. Make sure the remaining nodes can handle the traffic while the selected node is offline. Keep the existing ledger, genesis, node identity, and `data/`, `log/`, and `conf/` mounts. Do not clear the data directory, replace the snapshot, or edit `conf/VERSION`.
+
+The image change leaves the on-chain protocol schedule intact. Spec 31 activation is a separate network operation. Review the [rollback limits](#rollback) before proceeding.
 
 ## Prerequisites
 
-Before upgrading, confirm that:
-
-1. The current RPC node is healthy and the block height is increasing.
-2. The host can pull the `l2-sequencer` image from the Jovay release registry.
-3. The current deployment directory is known, for example:
+Run the examples in the original deployment directory using Bash, Docker Compose v2, `curl`, and `jq`. They assume one container named `jovay-rpc` for the `rpc-node` service. Substitute your actual names. Keep the same Compose project, file order, and environment options throughout. Stop on any command failure or unexplained difference.
 
 ```bash
-export DEPLOY_DIR=/path/to/jovay-rpc
+docker compose ps rpc-node
+docker inspect --format '{{.Config.Image}} {{.Image}} {{.State.Status}}' jovay-rpc
+docker image inspect --format '{{json .RepoDigests}}' "$(docker inspect --format '{{.Image}}' jovay-rpc)"
+docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' jovay-rpc
 ```
 
-4. The current image version has been recorded for rollback:
+| Check | Requirement |
+| --- | --- |
+| Node role | Confirm the node serves RPC requests only. Use separate procedures for block production, standby sequencing, or state derivation. A service name does not establish a role or cache mode. |
+| Image family | Match the running image ID to its recorded repository digest. Proceed only for an existing `l2-sequencer` deployment on `linux/amd64`. |
+| Cache mode | The `l2-rpc` template enables full caching by default. Verify that `mygrid_client_enable_full_state_kv_db` is disabled in both the current and proposed effective configurations. If you cannot establish the effective value, stop. |
+| Data layout | Map the ledger and every data path to the same backing volumes in both configurations. Check separate disks, permissions, and the original startup marker at the resolved path. |
+
+Check the marker inside the current container. Also check the corresponding location on disk using the proposed mounts and paths. A missing marker can trigger a fresh initialization. **Stop if it is missing. Never create it manually.**
 
 ```bash
-cd $DEPLOY_DIR
-docker inspect --format '{{.Config.Image}}' jovay-rpc
+docker exec jovay-rpc sh -ec 'test -f "${MYGRID_PLACEMENT_DIR:?}/${MYGRID_PROJECT_DATA_PATH:?}/.first_run_completed"'
 ```
 
-5. The current `docker-compose.yml` has been backed up:
-
-```bash
-cd $DEPLOY_DIR
-cp docker-compose.yml docker-compose.yml.bak.$(date +%Y%m%d%H%M%S)
-```
-
-> If the environment uses Docker Compose v2, replace `docker-compose` with `docker compose` in the commands below.
+Record the current digest, configuration, mounts, stable height, and block hash. Back up the Compose files and configuration securely. Prepare a consistent recovery point across all data volumes. Confirm the node is healthy and advancing using the [RPC checks](#post-upgrade-checks).
 
 ## Upgrade Steps
 
-### 1. Set the target image
+### 1. Pull the pinned image and rehearse
+
+Only after the checks above pass, pull by manifest digest. The platform must be `linux/amd64`. Record the local image ID for the startup check.
 
 ```bash
-export Build_Version=0.15.1-rc1
-export Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:${Build_Version}
+IMAGE='jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer@sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706'
+docker pull --platform linux/amd64 "$IMAGE"
+docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```
 
-If the release announcement specifies a different `Build Version`, replace it with the announced version.
+First rehearse the following steps on an isolated copy with the same starting build, cache mode, and disk layout. Keep it out of the traffic pool and give it no access to the live volumes. Verify historical reads, catch-up, a cold restart, and recovery. **Stop if the rehearsal or recovery is incomplete.**
 
-### 2. Pull the new image
+### 2. Pin the RPC service image
 
-```bash
-docker pull ${Docker_Image}
-```
-
-### 3. Update docker-compose.yml
-
-Update the `image` of the `rpc-node` service in `docker-compose.yml` to the v0.15.1 image:
+In your existing `docker-compose.yml` or equivalent Compose file, change only the `image` field for the selected service. This excerpt shows the field to edit. Preserve the rest of the file, including all mounts and the shutdown grace period.
 
 ```yaml
 services:
   rpc-node:
-    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.1-rc1
+    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer@sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706
 ```
-
-On Linux, you can also replace the image tag with the following command:
 
 ```bash
-cd $DEPLOY_DIR
-sed -i -E "s#jovay-release-registry\\.cn-hongkong\\.cr\\.aliyuncs\\.com/jovay/l2-(rpc|sequencer):[^[:space:]]*#${Docker_Image}#g" docker-compose.yml
+docker compose config --quiet
+docker compose config --images rpc-node
 ```
 
-### 4. Recreate the container
+Check that the resolved RPC image matches the pinned reference exactly. Compare the resolved mounts and startup paths with the recorded values. If any other service or setting changes, stop before taking the node offline.
+
+### 3. Drain and stop one node
+
+Remove the node from traffic, wait for outstanding requests to finish, and record the last stable block. Use the graceful shutdown tested in rehearsal.
 
 ```bash
-cd $DEPLOY_DIR
-docker-compose up -d
+docker compose stop rpc-node
+docker inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' jovay-rpc
 ```
 
-`docker-compose up -d` recreates the `jovay-rpc` container according to the new image configuration while preserving existing data and configuration volume mounts.
+Confirm that the container has exited cleanly with the status observed in rehearsal (for example, `exited 0 false`) and the old process has released the database. Stop on a timeout, forced exit, or uncertain ownership. Never run two processes against the same database.
 
-### 5. Check startup logs
+### 4. Recreate only the RPC service
+
+Recheck the disks and startup marker before starting the replacement. Keep traffic off the node.
 
 ```bash
-docker logs -f jovay-rpc
+docker compose up -d --no-deps --no-build --pull never rpc-node
+docker compose ps rpc-node
+docker inspect --format '{{.Config.Image}} {{.Image}} {{.RestartCount}}' jovay-rpc
+docker logs --tail 100 jovay-rpc
 ```
 
-The RPC node process has started successfully when the following log appears:
-
-```plain
-App Initialize succeed
-```
-
-Then watch `profile.log` and confirm that the stable block height keeps increasing:
-
-```bash
-tail -f $DEPLOY_DIR/log/profile.log | grep "Tag: UpdateStableBlock"
-```
-
-The log should continue to show increasing `BLOCKNUMBER` or `SEQNUMBER` values.
-
-### 6. Verify JSON-RPC
-
-Query the current block height:
-
-```bash
-curl 127.0.0.1:18100/ \
-  -X POST \
-  -H "Content-Type: application/json" \
-  --data '{"method":"eth_blockNumber","params":[],"id":1,"jsonrpc":"2.0"}'
-```
-
-Repeat the query after a short interval and confirm that the returned height keeps increasing.
+Match the running reference and image ID to step 1. Recheck the generated configuration, cache mode, mounts, and node identity. Check for `App Initialize succeed` and advancing `Tag: UpdateStableBlock` entries in `log/profile.log`. If the node initializes a fresh ledger, restarts repeatedly, or reports storage errors, stop it and keep it isolated.
 
 ## Post-upgrade Checks
 
-After the upgrade, check that:
-
-1. The container is using the target image:
+Use the node's direct HTTP endpoint and an independent, trusted Testnet peer. Set `PEER_RPC` locally to that peer's URL. Run both examples in the same Bash session. For each endpoint, the first check prints the chain ID, latest height, and safe height, starting with the local node. Stop on errors or missing results.
 
 ```bash
-docker inspect --format '{{.Config.Image}}' jovay-rpc
+NODE_RPC='http://127.0.0.1:18100/'
+jovay_check_rpc() {
+  curl -fsS --max-time 10 -H 'Content-Type: application/json' --data "$2" "$1" |
+    jq -ce 'if .error or .result == null then error("RPC check failed") else .result end'
+}
+(
+  set -eo pipefail
+  for endpoint in "$NODE_RPC" "${PEER_RPC:?Set the trusted Testnet peer URL}"; do
+    jovay_check_rpc "$endpoint" '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' |
+      jq -er 'if . == "0x1ed1bf" then . else error("Wrong chain ID") end'
+    jovay_check_rpc "$endpoint" '{"jsonrpc":"2.0","id":2,"method":"eth_blockNumber","params":[]}' |
+      jq -er 'select(test("^0x[0-9a-fA-F]+$"))'
+    jovay_check_rpc "$endpoint" '{"jsonrpc":"2.0","id":3,"method":"eth_getBlockByNumber","params":["safe",false]}' |
+      jq -er '.number | select(test("^0x[0-9a-fA-F]+$"))'
+  done
+)
 ```
 
-2. The container status is normal:
+Both chain IDs must be `0x1ed1bf`. Repeat the queries to confirm that the node catches up. Set `HEIGHT` to the lower of the two **safe** heights as a hexadecimal quantity, including `0x`. Query that exact height on both endpoints.
 
 ```bash
-docker ps --filter name=jovay-rpc
+(
+  set -eo pipefail
+  request=$(jq -cn --arg h "${HEIGHT:?Set a shared safe block height}" \
+    '{jsonrpc:"2.0",id:4,method:"eth_getBlockByNumber",params:[$h,false]}')
+  for endpoint in "$NODE_RPC" "${PEER_RPC:?}"; do
+    jovay_check_rpc "$endpoint" "$request"
+  done | jq -se --arg h "$HEIGHT" '
+    map({number,hash,parentHash,stateRoot,transactionsRoot,receiptsRoot}) |
+    if length == 2 and .[0] == .[1] and .[0].number == $h and
+       (.[0] | del(.number) | all(.[]; type == "string" and test("^0x[0-9a-fA-F]{64}$")))
+    then .[0] else error("Missing or mismatched block data") end'
+)
 ```
 
-3. Key logs do not show continuously increasing errors:
-
-```bash
-grep -iE "error|fail|fatal" $DEPLOY_DIR/log/aldaba.log | tail -50
-```
-
-4. The RPC block height keeps catching up and upstream load balancer or business traffic has recovered.
+1. Expect one matching block with the requested `number` and all five hashes and roots. Repeat at the last stable block recorded before shutdown and a new stable block after restart. A rising height alone is insufficient.
+2. Compare historical balances and transaction receipts with the peer. Reconnect a WebSocket `logs` subscription and check for duplicate events. Compare each event's `logIndex` with the transaction and block receipts, including after a repeated read.
+3. Restore traffic gradually only after all checks pass. Monitor RPC errors, latency, restart count, and synchronization for at least five minutes and one normal service cycle before moving to the next node.
 
 ## Rollback
 
-If the node cannot start or cannot catch up after the upgrade, first confirm
-whether Spec 31 has already been activated. Before activation, or as part of a
-rollback coordinated with the Jovay team, roll back to the previously recorded
-image and preserve the logs for troubleshooting. The following example rolls
-back to the v0.15.0 RPC image:
+If startup fails, synchronization stalls, any comparison fails, or RPC errors increase, stop the rollout. Remove the affected node from traffic and preserve the logs, data, configuration differences, and last matching block.
 
-```bash
-export Previous_Docker_Image=jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.0-rc1
+> **Once Spec 31 is scheduled, even before activation, do not roll back to v0.15.0.** If scheduling is pending or uncertain, keep the node isolated and check with the Jovay team. Use a compatible build for the current and scheduled protocol rules.
 
-cd $DEPLOY_DIR
-sed -i -E "s#jovay-release-registry\\.cn-hongkong\\.cr\\.aliyuncs\\.com/jovay/l2-(rpc|sequencer):[^[:space:]]*#${Previous_Docker_Image}#g" docker-compose.yml
-docker-compose up -d
-```
+- If the original process is healthy, compatible with the protocol, and still running the original image, restore the saved Compose configuration and verify the running image.
+- Only if the protocol allows it and recovery was rehearsed, stop the replacement, verify it has exited, and restore the recorded image **by digest** and the matching configuration. Reuse the volumes only if no new writes occurred or the old build was tested on a copy of the new data through reads, writes, cold restart, catch-up, and block comparison.
+- If data compatibility is uncertain, preserve the original disks. Restore a verified recovery point on separate volumes in isolation and resynchronize, or move forward with a compatible build. Never clear the ledger or start a second process on the same volumes.
 
-After rollback, continue observing node status through `docker logs -f jovay-rpc`, `log/profile.log`, and `eth_blockNumber`.
-
-> Do not independently roll back to v0.15.0 or an earlier image after Spec 31
-> has been activated. Those binaries do not implement the Spec 31 MODEXP rules.
-> Contact the Jovay team and use a network-compatible image or a coordinated
-> network rollback procedure.
-
-Unless the release announcement or the Jovay team explicitly requires it, do not delete chain data directories such as `data/public` or `data/history_kvdbs` during this upgrade or rollback.
+Repeat all [post-upgrade checks](#post-upgrade-checks) before returning a recovered node to service.
 
 ## Troubleshooting
 
-### Image pull failed
-
-Check the host network, image registry access permissions, and whether `Docker_Image` matches the release announcement.
-
-### Container repeatedly restarts
-
-Check the container stdout and `aldaba.log`:
-
-```bash
-docker logs --tail 200 jovay-rpc
-tail -200 $DEPLOY_DIR/log/aldaba.log
-```
-
-Focus on whether configuration file mount paths are still correct and whether existing files under `conf/` were accidentally overwritten.
-
-### Block height does not increase
-
-Confirm that the container has started successfully, then check:
-
-1. Whether `log/profile.log` continuously outputs `Tag: UpdateStableBlock`.
-2. Whether the current node can access the Jovay Network HTTP/P2P endpoints.
-3. Whether `eth_blockNumber` returns normally.
-
-If the height does not increase for a long time, remove the node from traffic first, preserve logs, and then roll back the image.
+| Symptom | Action |
+| --- | --- |
+| Manifest unavailable or digest mismatch | Check registry access and the exact tag. Keep the current image until the digest is verified. |
+| Unexpected initialization or restart loop | Stop the affected node. Check the startup marker, mounted disks, file ownership, and generated configuration against the backup. |
+| Height stalls or roots differ | Keep traffic off the node. Compare `log/profile.log` and `log/aldaba.log` with the last matching block, check peer connectivity, and apply the rollback rules above. |
