@@ -2,9 +2,9 @@
 
 English | [中文](./jovay-rpc-node-upgrade-cn.md)
 
-This guide covers the move from v0.15.0 to `0.15.2-rc1` on **Jovay Testnet only**. It applies to RPC nodes already running `l2-sequencer` on `linux/amd64` with full-state KV caching disabled.
+This guide covers the direct upgrade from v0.15.0 to `0.15.2-rc1` on **Jovay Testnet only**. It applies to standard external RPC nodes already running `l2-rpc` on `linux/amd64`. Rehearse this exact path before taking a node offline.
 
-> **Do not replace `l2-rpc` with `l2-sequencer`.** Keep the current image if full caching is enabled or if the node role, image family, cache mode, or data layout is unverified. Wait for a validated upgrade path for that configuration. Do not disable full caching to use this image.
+> **Keep full-state KV caching enabled.** This is an in-place upgrade of an existing `l2-rpc` node. If the image family differs, full caching is off, or the role, effective cache mode, or disk layout is uncertain, stop and retain the current deployment. Do not switch image families or toggle caching on an existing ledger.
 
 ## Release Information
 
@@ -15,8 +15,8 @@ The release candidate fixes duplicate WebSocket log notifications and keeps `log
 | Network / Chain ID | Jovay Testnet · `2019775` (`0x1ed1bf`) |
 | Product Version | v0.15.2 |
 | Build Version | `0.15.2-rc1` |
-| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.2-rc1` |
-| Digest | `sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706` |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.2-rc1` |
+| Digest | `sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d` |
 | OS / Architecture | `linux/amd64` |
 
 ## Verify the Public Image Digest
@@ -24,7 +24,7 @@ The release candidate fixes duplicate WebSocket log notifications and keeps `log
 Read the manifest for the exact tag above before pulling the image or changing the deployment.
 
 ```bash
-docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.2-rc1
+docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.2-rc1
 ```
 
 Compare the top-level `Digest` with the full value in the table. **Stop if the lookup fails or the digest is missing or different.** A local image ID, a configuration digest, or a digest from another registry cannot serve as this check.
@@ -33,7 +33,7 @@ Compare the top-level `Digest` with the full value in the table. **Stop if the l
 
 Upgrade one RPC node at a time. Make sure the remaining nodes can handle the traffic while the selected node is offline. Keep the existing ledger, genesis, node identity, and `data/`, `log/`, and `conf/` mounts. Do not clear the data directory, replace the snapshot, or edit `conf/VERSION`.
 
-The image change leaves the on-chain protocol schedule intact. Spec 31 activation is a separate network operation. Review the [rollback limits](#rollback) before proceeding.
+Standard RPC nodes need no local database or contract migration. Leave State Derivation and L1 message settings unchanged. The upgrade leaves the on-chain protocol schedule unchanged. Spec 31 activation is a separate network operation. Review the [rollback limits](#rollback) before proceeding.
 
 ## Prerequisites
 
@@ -49,13 +49,24 @@ docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{
 | Check | Requirement |
 | --- | --- |
 | Node role | Confirm the node serves RPC requests only. Use separate procedures for block production, standby sequencing, or state derivation. A service name does not establish a role or cache mode. |
-| Image family | Match the running image ID to its recorded repository digest. Proceed only for an existing `l2-sequencer` deployment on `linux/amd64`. |
-| Cache mode | The `l2-rpc` template enables full caching by default. Verify that `mygrid_client_enable_full_state_kv_db` is disabled in both the current and proposed effective configurations. If you cannot establish the effective value, stop. |
+| Image family | Match the current image ID to its recorded repository digest. Continue only for a verified `l2-rpc` deployment on `linux/amd64`. |
+| Cache mode | The `l2-rpc` template sets `mygrid_client_enable_full_state_kv_db` to `true`. Mounted files can override image defaults. Check the effective value on the current node and the proposed deployment. Both must be `true`. |
 | Data layout | Map the ledger and every data path to the same backing volumes in both configurations. Check separate disks, permissions, and the original startup marker at the resolved path. |
 
-Check the marker inside the current container. Also check the corresponding location on disk using the proposed mounts and paths. A missing marker can trigger a fresh initialization. **Stop if it is missing. Never create it manually.**
+Compare the actual volume sources and destinations with the proposed Compose settings. The standard deployment uses the following mounts. Keep any existing overrides and separate disks, including the full-state KV database. If any path resolves to an empty or different volume, stop.
+
+| Existing host path | Standard container path |
+| --- | --- |
+| `data/` | `/opt/l2_deploy/light/data` |
+| `log/` | `/opt/l2_deploy/light/log` |
+| `conf/` | `/opt/l2_deploy/conf` |
+| `conf/VERSION` | `/opt/l2_deploy/bin/VERSION` |
+
+Check the mounted input and the generated runtime configuration. The example uses the standard paths. For a custom layout, identify the files the process actually reads. Repeat these checks in rehearsal and after recreation. A missing `.first_run_completed` marker may trigger a new ledger. **Stop if the original marker is missing at the resolved path. Never create it manually.**
 
 ```bash
+docker exec jovay-rpc jq -e '.config.mygrid.expert_flags.mygrid_client_enable_full_state_kv_db == true' /opt/l2_deploy/conf/mygrid.conf.json
+docker exec jovay-rpc jq -e '.config.mygrid.expert_flags.mygrid_client_enable_full_state_kv_db == true' /opt/l2_deploy/light/conf/mygrid.conf.json
 docker exec jovay-rpc sh -ec 'test -f "${MYGRID_PLACEMENT_DIR:?}/${MYGRID_PROJECT_DATA_PATH:?}/.first_run_completed"'
 ```
 
@@ -68,7 +79,7 @@ Record the current digest, configuration, mounts, stable height, and block hash.
 Only after the checks above pass, pull by manifest digest. The platform must be `linux/amd64`. Record the local image ID for the startup check.
 
 ```bash
-IMAGE='jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer@sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706'
+IMAGE='jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc@sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d'
 docker pull --platform linux/amd64 "$IMAGE"
 docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```
@@ -82,7 +93,7 @@ In your existing `docker-compose.yml` or equivalent Compose file, change only th
 ```yaml
 services:
   rpc-node:
-    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer@sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706
+    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc@sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d
 ```
 
 ```bash
@@ -90,7 +101,7 @@ docker compose config --quiet
 docker compose config --images rpc-node
 ```
 
-Check that the resolved RPC image matches the pinned reference exactly. Compare the resolved mounts and startup paths with the recorded values. If any other service or setting changes, stop before taking the node offline.
+The resolved RPC image must match the pinned reference exactly. Check that the host paths, mount targets, permissions, and startup paths match your records. Stop before draining the node if any other setting or service changes.
 
 ### 3. Drain and stop one node
 
@@ -164,13 +175,13 @@ Both chain IDs must be `0x1ed1bf`. Repeat the queries to confirm that the node c
 
 If startup fails, synchronization stalls, any comparison fails, or RPC errors increase, stop the rollout. Remove the affected node from traffic and preserve the logs, data, configuration differences, and last matching block.
 
-> **Once Spec 31 is scheduled, even before activation, do not roll back to v0.15.0.** If scheduling is pending or uncertain, keep the node isolated and check with the Jovay team. Use a compatible build for the current and scheduled protocol rules.
+> **Once Spec 31 is scheduled, even before activation, do not roll back to v0.15.0 or earlier.** If scheduling is pending or uncertain, keep the node isolated and check with the Jovay team. Use a build compatible with both current and scheduled protocol rules.
 
 - If the original process is healthy, compatible with the protocol, and still running the original image, restore the saved Compose configuration and verify the running image.
 - Only if the protocol allows it and recovery was rehearsed, stop the replacement, verify it has exited, and restore the recorded image **by digest** and the matching configuration. Reuse the volumes only if no new writes occurred or the old build was tested on a copy of the new data through reads, writes, cold restart, catch-up, and block comparison.
 - If data compatibility is uncertain, preserve the original disks. Restore a verified recovery point on separate volumes in isolation and resynchronize, or move forward with a compatible build. Never clear the ledger or start a second process on the same volumes.
 
-Repeat all [post-upgrade checks](#post-upgrade-checks) before returning a recovered node to service.
+For a permitted rollback, restore the recorded `l2-rpc` image by its original repository digest and restore the matching settings for `rpc-node`. Verify the resolved digest and mounts, then follow the single-service start and [post-upgrade checks](#post-upgrade-checks) before restoring traffic.
 
 ## Troubleshooting
 

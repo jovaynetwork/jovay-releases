@@ -2,9 +2,9 @@
 
 [English](./jovay-rpc-node-upgrade.md) | 中文
 
-本文仅适用于 **Jovay Testnet** 上从 v0.15.0 升级到 `0.15.2-rc1` 的 RPC 节点。节点必须已使用 `linux/amd64` 的 `l2-sequencer` 镜像，且未开启全量状态 KV 缓存（全缓存）。
+本手册仅适用于 **Jovay Testnet** 上从 v0.15.0 直升至 `0.15.2-rc1` 的标准外部 RPC 节点。节点需已运行 `linux/amd64` 版 `l2-rpc`。摘流前请按这一实际版本组合演练。
 
-> **禁止将 `l2-rpc` 直接替换为 `l2-sequencer`。** 已开启全缓存，或节点角色、镜像系列、缓存模式、数据布局中任一项未核实的节点，请保留原镜像，等待适用于该配置且验证通过的升级方案。不要为使用此镜像而关闭全缓存。
+> **保留全量状态 KV 缓存（全缓存）。** 本流程仅适用于原地升级现有 `l2-rpc` 节点。镜像系列不同、未启用全缓存，或节点角色、实际缓存模式、磁盘布局任一项未核实时，停止并保留原部署。不要在现有账本上切换镜像系列或更改缓存模式。
 
 ## Release Information
 
@@ -15,8 +15,8 @@
 | Network / Chain ID | Jovay Testnet · `2019775` (`0x1ed1bf`) |
 | Product Version | v0.15.2 |
 | Build Version | `0.15.2-rc1` |
-| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.2-rc1` |
-| Digest | `sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706` |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.2-rc1` |
+| Digest | `sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d` |
 | OS / Architecture | `linux/amd64` |
 
 ## Verify the Public Image Digest
@@ -24,7 +24,7 @@
 在拉取镜像或修改部署前，查询上表指定标签的外仓 manifest。
 
 ```bash
-docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer:0.15.2-rc1
+docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.2-rc1
 ```
 
 逐字比对顶层 `Digest` 和表内完整摘要。**查询失败、摘要缺失或不一致时立即停止。** 本地镜像 ID、配置摘要或其他仓库的摘要均不能代替本次核验。
@@ -33,7 +33,7 @@ docker buildx imagetools inspect jovay-release-registry.cn-hongkong.cr.aliyuncs.
 
 逐台升级 RPC 节点，确保其余节点能在单台停机期间承接流量。保留现有账本、创世配置、节点身份及 `data/`、`log/`、`conf/` 挂载。不要清空数据目录、替换快照或修改 `conf/VERSION`。
 
-更换镜像不会改变链上协议排期。Spec 31 激活属于独立的网络操作。继续之前请先阅读[回滚限制](#rollback)。
+标准 RPC 节点无需迁移本地数据库或合约。保留现有状态派生和 L1 消息配置。更换镜像不会改变链上协议排期。Spec 31 激活属于独立的网络操作。继续之前请先阅读[回滚限制](#rollback)。
 
 ## Prerequisites
 
@@ -49,13 +49,24 @@ docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{
 | 检查项 | 必须满足的条件 |
 | --- | --- |
 | 节点角色 | 确认该节点只提供 RPC 服务。出块、备机或状态派生角色需使用各自的升级流程。不能根据服务名称推断角色或缓存模式。 |
-| 镜像系列 | 核对运行中的镜像 ID 与已记录的仓库摘要的对应关系。仅限已运行 `linux/amd64` 版 `l2-sequencer` 的节点。 |
-| 缓存模式 | `l2-rpc` 模板默认开启全缓存。核对当前和目标的实际生效配置，确认两者的 `mygrid_client_enable_full_state_kv_db` 均已关闭。无法确认生效值时停止。 |
+| 镜像系列 | 核对运行中的镜像 ID 与原仓库摘要的对应关系，仅继续处理已核实的 `linux/amd64` 版 `l2-rpc` 节点。 |
+| 缓存模式 | `l2-rpc` 模板默认将 `mygrid_client_enable_full_state_kv_db` 设为 `true`。挂载文件可能覆盖镜像默认值，须核对当前和目标部署的实际生效值均为 `true`。 |
 | 数据布局 | 确认两套配置的账本路径和所有数据路径均指向相同的原有卷。逐一核对独立磁盘、读写权限和实际路径下的原始启动标记。 |
 
-先检查当前容器内的启动标记，再按目标挂载和路径核实磁盘上的对应文件。缺失标记可能触发首次初始化。**缺失即停，禁止手动补造标记。**
+比对当前卷来源、容器内目标路径与拟用 Compose 配置。下表列出标准部署的挂载关系。保留已有的自定义挂载和分盘，包括全量状态 KV 数据库。任何路径指向空卷或其他卷时立即停止。
+
+| 现有宿主机路径 | 标准容器路径 |
+| --- | --- |
+| `data/` | `/opt/l2_deploy/light/data` |
+| `log/` | `/opt/l2_deploy/light/log` |
+| `conf/` | `/opt/l2_deploy/conf` |
+| `conf/VERSION` | `/opt/l2_deploy/bin/VERSION` |
+
+核对挂载的输入文件与启动后生成的运行配置。以下示例使用标准路径，自定义布局应以进程实际读取的文件为准。演练和重建后都要复查。缺失 `.first_run_completed` 可能触发新账本初始化。**实际路径缺少原始标记时立即停止，禁止手动补造。**
 
 ```bash
+docker exec jovay-rpc jq -e '.config.mygrid.expert_flags.mygrid_client_enable_full_state_kv_db == true' /opt/l2_deploy/conf/mygrid.conf.json
+docker exec jovay-rpc jq -e '.config.mygrid.expert_flags.mygrid_client_enable_full_state_kv_db == true' /opt/l2_deploy/light/conf/mygrid.conf.json
 docker exec jovay-rpc sh -ec 'test -f "${MYGRID_PLACEMENT_DIR:?}/${MYGRID_PROJECT_DATA_PATH:?}/.first_run_completed"'
 ```
 
@@ -68,7 +79,7 @@ docker exec jovay-rpc sh -ec 'test -f "${MYGRID_PLACEMENT_DIR:?}/${MYGRID_PROJEC
 仅在上述检查全部通过后，按 manifest 摘要拉取镜像。平台必须为 `linux/amd64`。记录本地镜像 ID，供启动后核对。
 
 ```bash
-IMAGE='jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer@sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706'
+IMAGE='jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc@sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d'
 docker pull --platform linux/amd64 "$IMAGE"
 docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```
@@ -82,7 +93,7 @@ docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$IMAGE"
 ```yaml
 services:
   rpc-node:
-    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-sequencer@sha256:11fa4d6ff4354882645ebf417f71869a9e1459a9d1d4d00f9f7848a7d0c47706
+    image: jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc@sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d
 ```
 
 ```bash
@@ -90,7 +101,7 @@ docker compose config --quiet
 docker compose config --images rpc-node
 ```
 
-核对解析后的 RPC 镜像引用与上面的固定摘要引用完全相同。将实际挂载和启动路径与原记录对照。若其他服务或配置发生变化，在摘流前停止。
+解析得到的 RPC 镜像必须与固定摘要引用完全一致。核对宿主机路径、挂载目标、权限和启动路径与原记录一致。若其他服务或配置有变化，摘流前停止。
 
 ### 3. Drain and stop one node
 
@@ -164,13 +175,13 @@ jovay_check_rpc() {
 
 若启动失败、同步停滞、任一比对失败或 RPC 错误增多，暂停后续升级。将异常节点摘流，保留日志、数据、配置差异及最后一致的区块。
 
-> **Spec 31 一经登记，即使尚未激活，也禁止回退到 v0.15.0。** 如登记交易仍在处理中或排期无法确认，保持节点隔离并联系 Jovay 团队。恢复版本必须同时兼容当前和已排期的协议规则。
+> **Spec 31 一经登记，即使尚未激活，也禁止回退到 v0.15.0 或更早版本。** 如登记交易仍在处理中或排期无法确认，保持节点隔离并联系 Jovay 团队。恢复版本必须同时兼容当前和已排期的协议规则。
 
 - 若变更尚未生效，原进程仍健康且符合协议要求，恢复备份的 Compose 配置并核对运行镜像。
 - 仅在协议允许且恢复演练通过时，停止新容器并确认进程退出，按记录的**原镜像摘要**恢复镜像及配套配置。只有能证明没有新写入，或已用旧版本在新数据副本上通过读写、冷启动、追块和同高比对，才可复用原卷。
 - 如果数据兼容性不明确，保留原盘。在隔离环境的独立卷上恢复已验证的恢复点并重新同步，或使用兼容版本向前修复。禁止清空账本或让另一个进程同时使用原卷。
 
-恢复后重新完成全部[升级后检查](#post-upgrade-checks)，通过后再恢复流量。
+确认允许回滚后，仅为 `rpc-node` 恢复原 `l2-rpc` 镜像及配套配置，镜像按记录的原仓库摘要固定。复核解析出的摘要和挂载，按单服务流程启动并完成全部[升级后检查](#post-upgrade-checks)，通过后再恢复流量。
 
 ## Troubleshooting
 

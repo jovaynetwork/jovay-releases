@@ -33,7 +33,19 @@ The following modules are key Jovay chain infrastructure components that have no
 | `jovay-node` | Core Jovay node implementation, including execution, synchronization, RPC, storage, and networking capabilities. |
 | TEE proving network | TEE proving components for the Jovay proving network, providing proof capabilities based on trusted execution environments. |
 | ZK proving network | ZK proving components for the Jovay proving network, responsible for zero-knowledge proof generation and verification. |
-| Sequencer / RPC node images | Runtime images and deployment configurations for Jovay nodes. Version upgrade instructions will be published in this repository. |
+| Sequencer deployment | The external RPC node guides below do not cover block production. |
+
+## RPC Node Release Notes (v0.15.2-rc1, Testnet)
+
+This Testnet release fixes duplicate WebSocket log delivery and makes `logIndex` consistent across subscriptions and receipts. It also improves transaction pool startup and limits RPC requests in flight.
+
+| Item | Value |
+| --- | --- |
+| Image | `jovay-release-registry.cn-hongkong.cr.aliyuncs.com/jovay/l2-rpc:0.15.2-rc1` |
+| Manifest digest | `sha256:c23f6bb0061f372e879bad8c5a7027fa94179f0498cc553fb484b76625a8992d` |
+| Platform | `linux/amd64` |
+
+For standard external RPC nodes, keep the existing `l2-rpc` image family, full-state KV caching, and all data, log, and configuration mounts. If the role, cache mode, or disk layout differs or cannot be verified, keep the current deployment.
 
 ## Release Documents
 
@@ -41,7 +53,7 @@ Current and planned release documents include:
 
 | Document | Description |
 | --- | --- |
-| [Jovay RPC Node 0.15.2 Upgrade Manual (Testnet)](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.2/upgrade/jovay-rpc-node-upgrade.md) | `0.15.2-rc1` digest, compatibility checks, verification, and recovery. Only for existing `l2-sequencer` RPC nodes with full caching disabled. Keep `l2-rpc` and full-cache nodes on their current images. |
+| [Jovay RPC Node 0.15.2 Upgrade Manual (Testnet)](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.2/upgrade/jovay-rpc-node-upgrade.md) | Verify `0.15.2-rc1` by digest before upgrading. Check full caching, mounts, recovery, and the Spec 31 rollback boundary. |
 | [Jovay RPC Node 0.15.1 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.1/upgrade/jovay-rpc-node-upgrade.md) | Historical guide for `0.15.1-rc1` image replacement, verification, and rollback. |
 | [Jovay RPC Node 0.15.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.15.0/upgrade/jovay-rpc-node-upgrade.md) | Historical guide for image replacement, verification, the V30 activation boundary, and rollback constraints. |
 | [Jovay RPC Node 0.14.0 Upgrade Manual](https://github.com/jovaynetwork/jovay-releases/blob/release/0.14.0/upgrade/jovay-rpc-node-upgrade.md) | Jovay RPC node v0.14.0 upgrade manual, covering image upgrade, restart, log observation, verification, and rollback procedures. |
